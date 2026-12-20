@@ -163,31 +163,33 @@ object MinisThemeCenter {
         for (d in dirs) {
             if (!d.isDirectory) continue
             val f = File(d, "theme.minis.json")
-            if (!f.isFile) continue
-            runCatching { out.add(specFromJson(JSONObject(f.readText()), d.name)) }
-        }
-        // [minis-theme-center-fix] Convenience: a theme directory the user
-        // drops in by hand often has just the image (and maybe theme.json or
-        // info.json) with no converted manifest. Synthesise a spec from it.
-        if (!File(d, "theme.minis.json").isFile) {
-            runCatching {
-                val img = d.listFiles()?.firstOrNull { f ->
-                    f.isFile && f.name.lowercase().let { n ->
-                        n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")
+            if (f.isFile) {
+                runCatching { out.add(specFromJson(JSONObject(f.readText()), d.name)) }
+                continue
+            }
+            // [minis-theme-center-fix] Convenience: a theme directory the user
+            // drops in by hand often has just the image (and maybe theme.json
+            // or info.json) with no converted manifest. Synthesise a spec.
+            if (true) {
+                runCatching {
+                    val img = d.listFiles()?.firstOrNull { g ->
+                        g.isFile && g.name.lowercase().let { n ->
+                            n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")
+                        }
                     }
-                }
-                if (img != null) {
-                    val info = File(d, "info.json").takeIf { it.isFile }
-                        ?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
-                    val title = info?.optStringOrNull("title") ?: info?.optStringOrNull("name") ?: d.name
-                    out.add(
-                        MinisThemeSpec(
-                            id = d.name,
-                            name = title,
-                            backgroundImage = img.name,
-                            backgroundOpacity = 1f,
-                        ),
-                    )
+                    if (img != null) {
+                        val info = File(d, "info.json").takeIf { it.isFile }
+                            ?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
+                        val title = info?.optStringOrNull("title") ?: info?.optStringOrNull("name") ?: d.name
+                        out.add(
+                            MinisThemeSpec(
+                                id = d.name,
+                                name = title,
+                                backgroundImage = img.name,
+                                backgroundOpacity = 1f,
+                            ),
+                        )
+                    }
                 }
             }
         }
