@@ -156,6 +156,15 @@ object MinisThemeCenter {
 
     // ------------------------------------------------------------ read/write
 
+    private fun firstExistingImage(dirName: String): String? {
+        val root = themesRoot() ?: return null
+        val dir = File(root, dirName)
+        for (n in listOf("background.png", "background.jpg", "background.jpeg", "background.webp", "wallpaper.png", "wallpaper.jpg", "wallpaper.webp")) {
+            if (File(dir, n).isFile) return n
+        }
+        return null
+    }
+
     private fun readThemes(): List<MinisThemeSpec> {
         val root = themesRoot() ?: return emptyList()
         val dirs = root.listFiles() ?: return emptyList()
@@ -236,9 +245,7 @@ object MinisThemeCenter {
         primaryColor = o.optIntOrNull("primaryColor"),
     // [minis-theme-center-fix] Stored name wins, then the conventional
     // file names a hand-made pack may use.
-    backgroundImage = o.optStringOrNull("backgroundImage")
-        ?: listOf("background.png", "background.jpg", "background.webp", "wallpaper.png", "wallpaper.jpg")
-            .firstOrNull { File(File(themesRoot() ?: return@firstOrNull null, dirName), it).isFile },
+    backgroundImage = o.optStringOrNull("backgroundImage") ?: firstExistingImage(dirName),
         backgroundOpacity = o.optFloat("backgroundOpacity", 0.35f),
         backgroundBlur = o.optBool("backgroundBlur", false),
         backgroundBlurRadius = o.optFloat("backgroundBlurRadius", 12f),
