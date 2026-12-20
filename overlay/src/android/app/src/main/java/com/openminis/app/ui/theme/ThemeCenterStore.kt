@@ -166,6 +166,31 @@ object MinisThemeCenter {
             if (!f.isFile) continue
             runCatching { out.add(specFromJson(JSONObject(f.readText()), d.name)) }
         }
+        // [minis-theme-center-fix] Convenience: a theme directory the user
+        // drops in by hand often has just the image (and maybe theme.json or
+        // info.json) with no converted manifest. Synthesise a spec from it.
+        if (!File(d, "theme.minis.json").isFile) {
+            runCatching {
+                val img = d.listFiles()?.firstOrNull { f ->
+                    f.isFile && f.name.lowercase().let { n ->
+                        n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")
+                    }
+                }
+                if (img != null) {
+                    val info = File(d, "info.json").takeIf { it.isFile }
+                        ?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
+                    val title = info?.optStringOrNull("title") ?: info?.optStringOrNull("name") ?: d.name
+                    out.add(
+                        MinisThemeSpec(
+                            id = d.name,
+                            name = title,
+                            backgroundImage = img.name,
+                            backgroundOpacity = 1f,
+                        ),
+                    )
+                }
+            }
+        }
         return out.sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
     }
 
@@ -207,7 +232,11 @@ object MinisThemeCenter {
         description = o.optStringOrNull("description").orEmpty(),
         darkPreferred = o.optBoolOrNull("darkPreferred"),
         primaryColor = o.optIntOrNull("primaryColor"),
-        backgroundImage = o.optStringOrNull("backgroundImage"),
+    // [minis-theme-center-fix] Stored name wins, then the conventional
+    // file names a hand-made pack may use.
+    backgroundImage = o.optStringOrNull("backgroundImage")
+        ?: listOf("background.png", "background.jpg", "background.webp", "wallpaper.png", "wallpaper.jpg")
+            .firstOrNull { File(File(themesRoot() ?: return@firstOrNull null, dirName), it).isFile },
         backgroundOpacity = o.optFloat("backgroundOpacity", 0.35f),
         backgroundBlur = o.optBool("backgroundBlur", false),
         backgroundBlurRadius = o.optFloat("backgroundBlurRadius", 12f),
@@ -417,11 +446,50 @@ object MinisThemeCenter {
         val root = runCatching { JSONObject(text) }.getOrNull()
             ?: return ThemeImportResult.Failure("theme.json 解析失败")
 
-        val strings = root.optJSONObject("strings") ?: JSONObject()
-        val booleans = root.optJSONObject("booleans") ?: JSONObject()
-        val floats = root.optJSONObject("floats") ?: JSONObject()
-        val ints = root.optJSONObject("ints") ?: JSONObject()
-        val images = root.optJSONObject("images") ?: JSONObject()
+        // [minis-theme-center-fix] Operit / 美化中心 packs nest the real values
+        // one level down under the component name ("surface", "global", ...):
+        //   "images": {"surface": {"background_image_uri": "x.png"}}
+        //   "floats": {"surface": {"background_image_opacity": 0.8}}
+        // Earlier versions only read the flat form, so nested packs imported
+        // with no wallpaper/colours. Flatten: own value first, then the nested
+        // section objects (own keys before nested ones).
+        fun flatSection(root: JSONObject, key: String): JSONObject {
+            val out = JSONObject()
+            val sections = root.optJSONObject(key)
+            if (sections != null) {
+                val nested = ArrayList<JSONObject>()
+                val itKeys = sections.keys()
+                while (itKeys.hasNext()) {
+                    val k = itKeys.next()
+                    sections.optJSONObject(k)?.let { nested.add(it) }
+                }
+                for (n in nested) {
+                    val ks = n.keys()
+                    while (ks.hasNext()) {
+                        val k = ks.next()
+                        if (!out.has(k)) out.put(k, n.opt(k))
+                    }
+                }
+                val top = sections.keys()
+                while (top.hasNext()) {
+                    val k = top.next()
+                    if (sections.optJSONObject(k) == null) out.put(k, sections.opt(k))
+                }
+            }
+            // Also accept the values sitting directly on the root object.
+            val rk = root.keys()
+            while (rk.hasNext()) {
+                val k = rk.next()
+                if (key != "images" && !out.has(k) && root.optJSONObject(k) == null) out.put(k, root.opt(k))
+            }
+            return out
+        }
+
+        val strings = flatSection(root, "strings")
+        val booleans = flatSection(root, "booleans")
+        val floats = flatSection(root, "floats")
+        val ints = flatSection(root, "ints")
+        val images = flatSection(root, "images")
 
         val manifestPrefix = manifest.name.replace('\\', '/').let {
             if (it.contains('/')) it.substringBeforeLast('/') + "/" else ""
@@ -491,7 +559,7 @@ object MinisThemeCenter {
 
         fun frac(key: String): Float =
             if (floats.has(key) && !floats.isNull(key)) {
-                floats.optDouble(key, 0.0).toFloat().coerceIn(0f, 0.45f)
+                floats.optDouble(key, 0.0).toFloat().coerceIn(0f, 0.9f)
             } else 0f
 
         val name = root.optStringOrNull("name")
@@ -504,7 +572,10 @@ object MinisThemeCenter {
         } else 0.35f
         val bgBlur = booleans.optBoolean("use_background_blur", false)
         val bgBlurRadius = if (floats.has("background_blur_radius")) {
-            floats.optDouble("background_blur_radius", 12.0).toFloat().coerceIn(0f, 40f)
+            // Operit stores this as a 0..1 fraction of the view size; older
+            // packs used raw dp. Treat <= 1 as fraction (x40dp), else dp.
+            val rawBlur = floats.optDouble("background_blur_radius", 12.0).toFloat()
+            if (rawBlur <= 1f) (rawBlur * 40f).coerceIn(0f, 40f) else rawBlur.coerceIn(0f, 40f)
         } else 12f
 
         val spec = MinisThemeSpec(

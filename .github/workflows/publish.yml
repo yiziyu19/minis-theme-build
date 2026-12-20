@@ -34,6 +34,6 @@ jobs:
           tag="${{ inputs.tag }}"
           gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
             gh release create "$tag" --repo "${{ github.repository }}" --title "$tag" --notes "Minis theme center build"
-          mv out/app-github-perf.apk out/MinisApp-theme01.apk
-          gh release upload "$tag" out/MinisApp-theme01.apk --repo "${{ github.repository }}" --clobber
+          mv out/app-github-perf.apk out/MinisApp-theme02.apk
+          gh release upload "$tag" out/MinisApp-theme02.apk --repo "${{ github.repository }}" --clobber
           gh release view "$tag" --repo "${{ github.repository }}" --json assets
