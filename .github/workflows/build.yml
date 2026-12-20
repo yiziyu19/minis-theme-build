@@ -40,6 +40,9 @@ jobs:
           sed -i 's/versionName = "1.16-beta.10"/versionName = "1.16-theme.1"/' work/src/android/app/build.gradle.kts
           sed -i 's/^    compileSdk = 36/    compileSdk = 36\n    ndkVersion = "28.0.12433566"/' work/src/android/app/build.gradle.kts
           grep -n "versionCode\|versionName\|ndkVersion" work/src/android/app/build.gradle.kts | head
+          # the module is large: raise Gradle / Kotlin daemon memory (2g OOMs on compile)
+          sed -i 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx6g/' work/src/android/gradle.properties
+          cat work/src/android/gradle.properties
 
       - name: Set up Android SDK components
         run: |

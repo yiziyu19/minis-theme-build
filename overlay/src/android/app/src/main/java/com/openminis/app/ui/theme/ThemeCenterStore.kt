@@ -629,7 +629,7 @@ object MinisThemeCenter {
                     }
                 }
                 t.startsWith("0x", ignoreCase = true) -> t.substring(2).toLong(16).toInt()
-                else -> null
+                else -> t.toLongOrNull()?.toInt()
             }
         } catch (t2: Throwable) {
             null
